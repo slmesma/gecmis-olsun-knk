@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<title>Geçmiş olsun knk</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+<style>
+  #bg-video {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    top: 0;
+    left: 0;
+    min-width: 100%;
+    min-height: 100%;
+    object-fit: cover;
+    z-index: -1;
+    filter: brightness(0.5);
+    transition: top 0.5s ease, min-height 0.5s ease;
+  }
+
+  body {
+    margin:0;
+    background:#000;
+    font-family: 'Press Start 2P', cursive;
+    display:flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    position: relative;
+    overflow: hidden;
+  }
+  .heart-container {
+    display: grid;
+    grid-template-columns: repeat(9, 25px);
+    grid-template-rows: repeat(8, 25px);
+    gap: 3px;
+    cursor: pointer;
+    z-index: 10;
+  }
+  .pixel {
+    width: 25px;
+    height: 25px;
+    background: #111;
+    visibility: hidden;
+    border-radius: 5px;
+    transition: background 0.3s ease, box-shadow 0.3s ease;
+  }
+  .active {
+    visibility: visible;
+    background: #111;
+  }
+  .filled {
+    background: #ff1a1a !important;
+    box-shadow:
+      0 0 8px #ff1a1a,
+      0 0 15px #ff1a1a,
+      0 0 20px #ff1a1a,
+      0 0 30px #ff1a1a;
+  }
+  .neon-text {
+    margin-top: 20px;
+    color: white;
+    font-size: 14px;
+    text-align: center;
+    text-shadow:
+      0 0 5px white,
+      0 0 10px white,
+      0 0 20px white;
+    z-index: 10;
+    white-space: pre-wrap;
+    line-height: 2;
+  }
+  .hidden {
+    display: none !important;
+  }
+  .reward-container {
+    text-align: center;
+    animation: fadeIn 1s ease-in-out;
+    position: relative;
+    z-index: 10;
+  }
+  .reward-text {
+    font-size: 14px;
+    color: white;
+    margin-bottom: 20px;
+    text-shadow:
+      0 0 5px white,
+      0 0 10px white;
+  }
+  .neon-button {
+    font-family: 'Press Start 2P', cursive;
+    font-size: 14px;
+    padding: 10px 25px;
+    background: transparent;
+    border: 2px solid white;
+    color: white;
+    cursor: pointer;
+    text-shadow:
+      0 0 5px white,
+      0 0 10px white;
+    transition: 0.3s;
+    border-radius: 6px;
+  }
+  .neon-button:hover {
+    background: white;
+    color: black;
+  }
+  @keyframes fadeIn {
+    from {opacity: 0;}
+    to {opacity: 1;}
+  }
+  #floating-hearts {
+    pointer-events: none;
+    position: fixed;
+    width: 100vw;
+    height: 100vh;
+    top: 0;
+    left: 0;
+    overflow: visible;
+    z-index: 5;
+  }
+
+  /* Son sahnedeki video için aşağı kaydırma */
+  .bg-video-shifted {
+    top: 10px !important;
+    min-height: calc(100% - 10px) !important;
+  }  
+</style>
+</head>
+<body>
+
+<video id="bg-video" autoplay muted loop playsinline>
+  <source src="https://v1.pinimg.com/videos/iht/expMp4/23/06/85/230685b4efe2441fc4345353ec1be47f_720w.mp4" type="video/mp4" />
+  Tarayıcınız video etiketini desteklemiyor.
+</video>
+
+<div id="heart" class="heart-container"></div>
+<div id="clickText" class="neon-text">Tıklayınız</div>
+
+<div id="reward" class="reward-container hidden">
+  <div class="reward-text">🎁 Bir hediye kazandınız!</div>
+  <button id="claimBtn" class="neon-button">claim</button>
+  <div id="floating-hearts"></div>
+</div>
+
+<div id="messageContainer" class="reward-container hidden" style="max-width: 600px; padding: 10px;">
+  <div id="typedMessage" class="neon-text"></div>
+  <button id="stageBtn" class="neon-button hidden" style="margin-top: 15px;">sahneye git</button>
+</div>
+
+<button id="nextBtn" class="neon-button hidden" style="position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%); z-index: 30;">ilerle</button>
+<div id="songMessage" class="neon-text hidden" style="max-width: 600px; padding: 10px;"></div>
+
+<audio id="bgAudio" src="0801.mp3"></audio>
+
+<script>
+  const heart = document.getElementById('heart');
+  const clickText = document.getElementById('clickText');
+  const reward = document.getElementById('reward');
+  const claimBtn = document.getElementById('claimBtn');
+  const floatingHeartsContainer = document.getElementById('floating-hearts');
+
+  const messageContainer = document.getElementById('messageContainer');
+  const typedMessage = document.getElementById('typedMessage');
+  const stageBtn = document.getElementById('stageBtn');
+
+  const nextBtn = document.getElementById('nextBtn');
+
+  const cols = 9;
+  const rows = 8;
+
+  const heartPixelsPerRow = [
+    [2,6],
+    [1,2,3,5,6,7],
+    [0,1,2,3,4,5,6,7,8],
+    [0,1,2,3,4,5,6,7,8],
+    [1,2,3,4,5,6,7],
+    [2,3,4,5,6],
+    [3,4,5],
+    [4]
+  ];
+
+  const totalCells = cols * rows;
+  const pixelsPerClick = 4;
+  let filledCount = 0;
+
+  const heartPixels = [];
+
+  heartPixelsPerRow.forEach((colsArr, row) => {
+    colsArr.forEach(col => {
+      heartPixels.push(row * cols + col);
+    });
+  });
+
+  let activePixels = [];
+
+  for(let i=0; i<totalCells; i++) {
+    const pixel = document.createElement('div');
+    pixel.classList.add('pixel');
+    if(heartPixels.includes(i)) {
+      pixel.classList.add('active');
+      pixel.dataset.active = 'true';
+      activePixels.push(pixel);
+    }
+    heart.appendChild(pixel);
+  }
+
+  let floatingHeartInterval;
+
+  const colors = ['#ff3b3b', '#ff8c00', '#ffd500', '#4caf50', '#2196f3', '#9c27b0', '#e91e63'];
+
+  function createFloatingHeart() {
+    const heartElem = document.createElement('div');
+    heartElem.classList.add('floating-heart');
+    heartElem.style.left = Math.random() * window.innerWidth + 'px';
+    heartElem.style.bottom = '0px';
+    heartElem.style.animationDuration = (4 + Math.random() * 2) + 's';
+    const color = colors[Math.floor(Math.random() * colors.length)];
+    heartElem.style.backgroundColor = color;
+    heartElem.style.filter = `drop-shadow(0 0 5px ${color})`;
+    heartElem.style.color = color;
+    floatingHeartsContainer.appendChild(heartElem);
+    heartElem.addEventListener('animationend', () => {
+      heartElem.remove();
+    });
+  }
+
+  function startFloatingHearts() {
+    if(floatingHeartInterval) return;
+    floatingHeartInterval = setInterval(() => {
+      createFloatingHeart();
+    }, 100);
+  }
+
+  function stopFloatingHearts() {
+    clearInterval(floatingHeartInterval);
+    floatingHeartInterval = null;
+    floatingHeartsContainer.innerHTML = '';
+  }
+
+  heart.addEventListener('click', () => {
+    if(filledCount >= activePixels.length) return;
+
+    for(let i=0; i<pixelsPerClick; i++) {
+      if(filledCount < activePixels.length) {
+        activePixels[filledCount].classList.add('filled');
+        filledCount++;
+      }
+    }
+
+    if(filledCount >= activePixels.length) {
+      heart.classList.add('hidden');
+      clickText.classList.add('hidden');
+      reward.classList.remove('hidden');
+      startFloatingHearts();
+    }
+  });
+
+  claimBtn.addEventListener('click', () => {
+    stopFloatingHearts();
+
+    // Arka plan videosunu değiştir (ilk şiir arka planı)
+    const bgVideo = document.getElementById('bg-video');
+    bgVideo.querySelector('source').src = "https://v1.pinimg.com/videos/mc/720p/85/ca/a5/85caa5e20062b497c1fbbd2451135394.mp4";
+    bgVideo.load();
+
+    reward.classList.add('hidden');
+    messageContainer.classList.remove('hidden');
+
+    const message = "merhaba Esma, öncelikle geçmiş olsun.\nsana yazdığım şiiri dinlemek için seni sahneye davet ediyorum.";
+
+    typeWriter(message, typedMessage, () => {
+      stageBtn.classList.remove('hidden');
+    });
+  });
+
+  stageBtn.addEventListener('click', goToScene);
+
+  function goToScene() {
+    // Arka planı değiştir (şiir arka planı)
+    const bgVideo = document.getElementById('bg-video');
+    bgVideo.querySelector('source').src = "https://v1.pinimg.com/videos/iht/expMp4/3f/c7/1d/3fc71dcfd9b68fc7508bcac2941cbe57_720w.mp4";
+    bgVideo.load();
+    bgVideo.currentTime = 0;
+    bgVideo.play();
+
+    // Eski içerikleri gizle
+    heart.classList.add('hidden');
+    clickText.classList.add('hidden');
+    reward.classList.add('hidden');
+    messageContainer.classList.add('hidden');
+
+    // Şiirin yazılacağı div oluştur
+    let sceneContainer = document.getElementById('scene-text');
+    if (!sceneContainer) {
+      sceneContainer = document.createElement('div');
+      sceneContainer.id = "scene-text";
+      sceneContainer.style.position = "absolute";
+      sceneContainer.style.top = "20%";
+      sceneContainer.style.left = "10%";
+      sceneContainer.style.right = "10%";
+      sceneContainer.style.color = "white";
+      sceneContainer.style.fontSize = "14px";
+      sceneContainer.style.textShadow = "0 0 5px white, 0 0 10px white";
+      sceneContainer.style.fontFamily = "'Press Start 2P', cursive";
+      sceneContainer.style.lineHeight = "1.8";
+      sceneContainer.style.whiteSpace = "pre-wrap";
+      sceneContainer.style.zIndex = "20";
+      document.body.appendChild(sceneContainer);
+    }
+    sceneContainer.textContent = "";
+
+    const poem = `
+tavuklar çiçek açmış,
+ellerinde poğaça.
+madem yüzme bilmiyordun,
+niye çıktın ağaca?
+
+alakaya maydanoz,
+bu ne biçim lacivert.
+ben köyümü özledim,
+yaşasın cumhuriyet...`;
+
+    let index = 0;
+
+    function typeText() {
+      if (index < poem.length) {
+        sceneContainer.textContent += poem.charAt(index);
+        index++;
+        setTimeout(typeText, 35);
+      } else {
+        nextBtn.classList.remove('hidden'); // Şiir bittiğinde ilerle butonunu göster
+      }
+    }
+
+    // 8 saniye sonra yazmaya başla
+    setTimeout(typeText, 8000);
+  }
+
+  nextBtn.addEventListener('click', () => {
+    const bgVideo = document.getElementById('bg-video');
+    bgVideo.querySelector('source').src = "https://v1.pinimg.com/videos/mc/720p/57/4f/1b/574f1b1ef0ddc7ed8055329fe3753aaf.mp4";
+    bgVideo.load();
+    bgVideo.play();
+
+    // Önceki içerikleri gizle
+    messageContainer.classList.add('hidden');
+    nextBtn.classList.add('hidden');
+    stageBtn.classList.add('hidden');
+    typedMessage.textContent = "";
+    typedMessage.classList.add('hidden');
+
+    const sceneText = document.getElementById('scene-text');
+    if (sceneText) {
+      sceneText.remove();
+    }
+
+    const songMessage = document.getElementById('songMessage');
+    songMessage.classList.remove('hidden');
+
+    const newMessage = "bu şarkı güzeldir,\nsenle paylaşmak isterim";
+
+    typeWriter(newMessage, songMessage, () => {
+      // Yazı bittiğinde buton göster
+      const playBtn = document.createElement('button');
+      playBtn.id = "playBtn";
+      playBtn.textContent = "oynat";
+      playBtn.className = "neon-button";
+      playBtn.style.marginTop = "20px";
+      playBtn.style.display = "block";
+      playBtn.style.marginLeft = "auto";
+      playBtn.style.marginRight = "auto";
+      playBtn.style.zIndex = "30";
+
+      songMessage.appendChild(playBtn);
+
+      playBtn.addEventListener('click', () => {
+        const audio = new Audio("0801.mp3");
+        audio.play();
+
+        // Dur butonu oluştur
+        if (!document.getElementById('stopBtn')) {
+          const stopBtn = document.createElement('button');
+          stopBtn.id = 'stopBtn';
+          stopBtn.textContent = "durdur";
+          stopBtn.className = "neon-button";
+          stopBtn.style.marginTop = "10px";
+          stopBtn.style.display = "block";
+          stopBtn.style.marginLeft = "auto";
+          stopBtn.style.marginRight = "auto";
+          stopBtn.style.zIndex = "30";
+          songMessage.appendChild(stopBtn);
+
+          stopBtn.addEventListener('click', () => {
+            audio.pause();
+            audio.currentTime = 0;
+          });
+        }
+
+        // Devam et butonunu oluştur
+        setupFinalContinueButton(songMessage);
+      });
+    });
+  });
+
+  // Yazı makinesi fonksiyonu
+  function typeWriter(text, element, callback) {
+    let i = 0;
+    element.textContent = "";
+    const interval = setInterval(() => {
+      element.textContent += text.charAt(i);
+      i++;
+      if (i >= text.length) {
+        clearInterval(interval);
+        if(callback) callback();
+      }
+    }, 80);
+  }
+
+  // “devam et” butonu ve işlevi
+function setupFinalContinueButton(songMessage) {
+  if (document.getElementById('continueBtn')) return;
+
+  const continueBtn = document.createElement('button');
+  continueBtn.id = 'continueBtn';
+  continueBtn.textContent = "devam et";
+  continueBtn.className = "neon-button";
+  continueBtn.style.marginTop = "10px";
+  continueBtn.style.display = "block";
+  continueBtn.style.marginLeft = "auto";
+  continueBtn.style.marginRight = "auto";
+  continueBtn.style.zIndex = "30";
+  songMessage.appendChild(continueBtn);
+
+  continueBtn.addEventListener('click', () => {
+    const bgVideo = document.getElementById('bg-video');
+    const source = bgVideo.querySelector('source');
+    source.src = "https://v1.pinimg.com/videos/mc/720p/44/41/2d/44412d1b2cd2d8ebb58f5c4a3702b48f.mp4";
+    bgVideo.load();
+    bgVideo.play();
+
+    bgVideo.classList.add('bg-video-shifted');
+
+    // Kaldırılacak elementleri temizle
+    const elementIdsToRemove = [
+      'messageContainer',
+      'nextBtn',
+      'stageBtn',
+      'typedMessage',
+      'songMessage',
+      'continueBtn',
+      'playBtn',
+      'stopBtn',
+      'scene-text',
+      'reward',
+      'clickText',
+      'claimBtn'
+    ];
+    elementIdsToRemove.forEach(id => {
+      const el = document.getElementById(id);
+      if(el) el.remove();
+    });
+
+    // Final mesajı
+    let finalMessageDiv = document.getElementById('finalMessage');
+    if (!finalMessageDiv) {
+      finalMessageDiv = document.createElement('div');
+      finalMessageDiv.id = 'finalMessage';
+      finalMessageDiv.className = 'neon-text';
+      finalMessageDiv.style.position = 'fixed';
+      finalMessageDiv.style.top = '50%';
+      finalMessageDiv.style.left = '50%';
+      finalMessageDiv.style.transform = 'translate(-50%, -50%)';
+      finalMessageDiv.style.whiteSpace = 'pre-wrap';
+      finalMessageDiv.style.textAlign = 'center';
+      finalMessageDiv.style.zIndex = '50';
+      document.body.appendChild(finalMessageDiv);
+    }
+    finalMessageDiv.textContent = "";
+
+    const finalText = "sana bir mesajım var 🤍";
+    let i = 0;
+    const interval = setInterval(() => {
+      finalMessageDiv.textContent += finalText.charAt(i);
+      i++;
+      if (i >= finalText.length) {
+        clearInterval(interval);
+
+        // Butonlar oluşturulduktan sonra ekleyelim
+        finalMessageDiv.appendChild(document.createElement('br'));
+
+        // Oynat butonu
+        const playBtn = document.createElement('button');
+        playBtn.textContent = 'oynat';
+        playBtn.className = 'neon-button';
+        playBtn.style.margin = '15px';
+
+        // İlerle butonu
+        const nextBtn = document.createElement('button');
+        nextBtn.textContent = 'ilerle';
+        nextBtn.className = 'neon-button';
+        nextBtn.style.margin = '15px';
+
+        finalMessageDiv.appendChild(playBtn);
+        finalMessageDiv.appendChild(nextBtn);
+
+        // Oynat tıklandığında müzik çal
+        playBtn.addEventListener('click', () => {
+          const audio = new Audio('ses.mp3');
+          audio.play();
+        });
+
+        // İlerle tıklandığında yeni sahneye geç (buraya kendi kodunu ekle)
+       nextBtn.addEventListener('click', () => {
+  // Mesajı kaldır
+  finalMessageDiv.remove();
+
+  // Arka plan videosunu değiştir
+  const bgVideo = document.getElementById('bg-video');
+  const source = bgVideo.querySelector('source');
+  source.src = "https://v1.pinimg.com/videos/iht/expMp4/43/b2/96/43b296f333b13e8023729837e76ea98e_720w.mp4";
+  bgVideo.load();
+  bgVideo.play();
+});
+      }
+    }, 80);
+  });
+}
+</script>
+
+</body>
+</html>
